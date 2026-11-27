@@ -1,0 +1,6 @@
+{
+  "name": "MS GLOBAL — Invoice & Estimate Management",
+  "description": "Mobile-first Invoice and Estimate Management application for MS GLOBAL powered by Google Sheets, Google Drive, and Gmail.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
