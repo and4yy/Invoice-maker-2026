@@ -1,0 +1,29 @@
+{
+  "name": "MS GLOBAL — Invoice & Estimate Management",
+  "short_name": "MS GLOBAL",
+  "description": "Mobile-first Invoice and Estimate Management application for MS GLOBAL.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#0E3B2E",
+  "theme_color": "#0E3B2E",
+  "icons": [
+    {
+      "src": "/assets/aistudio/MS_Global_app_icon_8015a46d.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    },
+    {
+      "src": "/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}

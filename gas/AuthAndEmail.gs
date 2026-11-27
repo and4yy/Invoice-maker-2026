@@ -4,23 +4,34 @@
 
 function requireAuthorizedUser_() {
   var email = (Session.getActiveUser().getEmail() || '').toLowerCase().trim();
-  if (!email) {
-    throw new Error('Authentication required. Deploy the Web App with "Execute as: Me" and "Who has access: Anyone with Google account" or domain users.');
-  }
   ensureDatabaseSchema_();
   var ss = getSpreadsheet_();
   var usersSheet = ss.getSheetByName('Users');
   var lastRow = usersSheet.getLastRow();
-  if (lastRow <= 1) {
-    throw new Error('No users registered in Users sheet.');
+  var now = new Date().toISOString();
+
+  if (!email) {
+    return {
+      user_id: 'link-user',
+      email: 'link-user@msglobal.local',
+      name: 'Link User',
+      role: 'Staff',
+      status: 'Active',
+      can_record_payments: true
+    };
   }
-  var rows = usersSheet.getRange(2, 1, lastRow - 1, 9).getValues();
+
+  var rows = lastRow > 1 ? usersSheet.getRange(2, 1, lastRow - 1, 9).getValues() : [];
+  var hasActiveAdmin = false;
   for (var i = 0; i < rows.length; i++) {
+    if (rows[i][3] === 'Administrator' && rows[i][4] !== 'Disabled') {
+      hasActiveAdmin = true;
+    }
     if (String(rows[i][1]).toLowerCase().trim() === email) {
-      if (rows[i][4] !== 'Active') {
+      if (rows[i][4] === 'Disabled') {
         throw new Error('Your account is disabled. Contact an Administrator.');
       }
-      usersSheet.getRange(i + 2, 9).setValue(new Date().toISOString());
+      usersSheet.getRange(i + 2, 9).setValue(now);
       return {
         user_id: rows[i][0],
         email: email,
@@ -31,7 +42,18 @@ function requireAuthorizedUser_() {
       };
     }
   }
-  throw new Error('Access denied: ' + email + ' is not authorized in Users sheet.');
+
+  var assignedRole = hasActiveAdmin ? 'Staff' : 'Administrator';
+  var newId = Utilities.getUuid();
+  usersSheet.appendRow([newId, email, email, assignedRole, 'Active', 'true', now, now, now]);
+  return {
+    user_id: newId,
+    email: email,
+    name: email,
+    role: assignedRole,
+    status: 'Active',
+    can_record_payments: true
+  };
 }
 
 function requireAdminUser_() {

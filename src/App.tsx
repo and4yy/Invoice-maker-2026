@@ -143,7 +143,14 @@ export default function App() {
       setNeedsAuth(false);
       await bootstrapDatabase(res.user);
     } catch (err: any) {
-      setDbError(err?.message || 'Google Sign-In failed. Please allow the popup and try again.');
+      if (err?.code === 'auth/unauthorized-domain') {
+        const host = typeof window !== 'undefined' ? window.location.hostname : '';
+        setDbError(
+          `Domain "${host}" must be added to Firebase Authentication Authorized Domains & Google OAuth origins to sign in from this link.`
+        );
+      } else {
+        setDbError(err?.message || t.googleSignInFailed);
+      }
     } finally {
       setIsLoggingIn(false);
     }
@@ -174,27 +181,27 @@ export default function App() {
     }
   }, [db, notify, t.syncedMsg, t.syncFailed]);
 
-  // Resolve current AppUser from Users sheet
+  // Resolve current AppUser from Users sheet; allow any signed-in link user automatically
   const currentUser = useMemo<AppUser | null>(() => {
     if (!db || !firebaseUser?.email) return null;
-    const email = firebaseUser.email.toLowerCase();
-    const matched = db.users.find((u) => u.email.toLowerCase() === email);
+    const email = firebaseUser.email.toLowerCase().trim();
+    const matched = db.users.find((u) => u.email.toLowerCase().trim() === email);
     if (matched) return matched;
-    // If database has no users at all yet, fallback to Admin
-    if (db.users.length === 0) {
-      return {
-        user_id: 'owner',
-        email,
-        name: firebaseUser.displayName || email,
-        role: 'Administrator',
-        status: 'Active',
-        can_record_payments: true,
-        created_at: new Date().toISOString(),
-        updated_at: new Date().toISOString(),
-        last_login: new Date().toISOString(),
-      };
-    }
-    return null;
+    const hasActiveAdmin = db.users.some(
+      (u) => u.role === 'Administrator' && u.status === 'Active'
+    );
+    const now = new Date().toISOString();
+    return {
+      user_id: 'link-user',
+      email,
+      name: firebaseUser.displayName || email,
+      role: hasActiveAdmin ? 'Staff' : 'Administrator',
+      status: 'Active',
+      can_record_payments: true,
+      created_at: now,
+      updated_at: now,
+      last_login: now,
+    };
   }, [db, firebaseUser]);
 
   const isAdmin = currentUser?.role === 'Administrator';
@@ -654,9 +661,6 @@ export default function App() {
                 </span>
               </div>
             </button>
-            <p className="text-[11px] text-slate-400 font-mono-num">
-              +960 7927336 · {lang === 'dv' ? 'ދިވެހިރާއްޖެ' : 'Maldives'}
-            </p>
           </div>
         </div>
       </div>
@@ -703,16 +707,15 @@ export default function App() {
     );
   }
 
-  // Access Denied if user is disabled or not in Users sheet
-  if (db && (!currentUser || currentUser.status !== 'Active')) {
+  // Access Denied only if user is explicitly marked Disabled in Users sheet
+  if (db && currentUser && currentUser.status === 'Disabled') {
     return (
       <div className="min-h-screen bg-[#F4F6F9] flex items-center justify-center p-4">
         <div className="max-w-md w-full bg-white border border-slate-200 rounded-2xl p-6 space-y-4 text-center">
           <Shield className="w-10 h-10 text-red-600 mx-auto" />
           <h2 className="text-base font-bold text-slate-900">{t.accessRestricted}</h2>
           <p className="text-xs text-slate-600">
-            {t.accountLabel} <strong>{firebaseUser?.email}</strong>{' '}
-            {currentUser?.status === 'Disabled' ? t.currentlyDisabled : t.notListedUsers}.{' '}
+            {t.accountLabel} <strong>{firebaseUser?.email}</strong> {t.currentlyDisabled}.{' '}
             {t.contactAdmin}
           </p>
           <button

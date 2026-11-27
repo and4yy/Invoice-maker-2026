@@ -14,7 +14,7 @@ const auth = getAuth(app);
 const provider = new GoogleAuthProvider();
 WORKSPACE_SCOPES.forEach((scope) => provider.addScope(scope));
 provider.setCustomParameters({
-  prompt: 'consent',
+  prompt: 'select_account consent',
   access_type: 'online',
 });
 

@@ -444,7 +444,7 @@ export async function findOrCreateSpreadsheet(userEmail: string, userName: strin
     `name='${SPREADSHEET_TITLE.replace(/'/g, "\\'")}' and mimeType='application/vnd.google-apps.spreadsheet' and trashed=false`
   );
   const searchRes = await apiFetch<{ files?: Array<{ id: string; webViewLink?: string }> }>(
-    `https://www.googleapis.com/drive/v3/files?q=${query}&fields=files(id,name,webViewLink)&orderBy=createdTime%20asc`
+    `https://www.googleapis.com/drive/v3/files?q=${query}&fields=files(id,name,webViewLink)&orderBy=createdTime%20asc&includeItemsFromAllDrives=true&supportsAllDrives=true`
   );
 
   let spreadsheetId = searchRes.files?.[0]?.id;
@@ -592,16 +592,65 @@ export async function findOrCreateSpreadsheet(userEmail: string, userName: strin
     }
   }
 
-  // Ensure initial Admin user exists if Users sheet is empty
+  // Ensure current signed-in user exists in Users sheet so anyone with the link can log in
+  const normalizedEmail = userEmail.toLowerCase().trim();
   const usersCheck = await apiFetch<{ values?: string[][] }>(
-    `https://sheets.googleapis.com/v4/spreadsheets/${spreadsheetId}/values/${SHEET_NAMES.USERS}!A2:B5`
+    `https://sheets.googleapis.com/v4/spreadsheets/${spreadsheetId}/values/${SHEET_NAMES.USERS}!A2:I10000`
   );
-  if (!usersCheck.values || usersCheck.values.length === 0) {
-    const now = new Date().toISOString();
+  const existingUsers = (usersCheck.values || []).filter((r) => r && r[0]);
+  const existingUserIdx = existingUsers.findIndex(
+    (r) => String(r[1] || '').toLowerCase().trim() === normalizedEmail
+  );
+  const nowUserTs = new Date().toISOString();
+
+  if (existingUsers.length === 0) {
     batchWrites.push({
       range: `${SHEET_NAMES.USERS}!A2`,
-      values: [[crypto.randomUUID(), userEmail.toLowerCase(), userName || userEmail, 'Administrator', 'Active', 'true', now, now, now]],
+      values: [[crypto.randomUUID(), normalizedEmail, userName || normalizedEmail, 'Administrator', 'Active', 'true', nowUserTs, nowUserTs, nowUserTs]],
     });
+  } else if (existingUserIdx === -1) {
+    const hasActiveAdmin = existingUsers.some(
+      (r) => r[3] === 'Administrator' && r[4] !== 'Disabled'
+    );
+    const assignedRole = hasActiveAdmin ? 'Staff' : 'Administrator';
+    try {
+      await apiFetch(
+        `https://sheets.googleapis.com/v4/spreadsheets/${spreadsheetId}/values/${SHEET_NAMES.USERS}!A1:append?valueInputOption=RAW&insertDataOption=INSERT_ROWS`,
+        {
+          method: 'POST',
+          body: JSON.stringify({
+            values: [
+              [
+                crypto.randomUUID(),
+                normalizedEmail,
+                userName || normalizedEmail,
+                assignedRole,
+                'Active',
+                'true',
+                nowUserTs,
+                nowUserTs,
+                nowUserTs,
+              ],
+            ],
+          }),
+        }
+      );
+    } catch {
+      // Non-blocking if spreadsheet permissions restrict appending to Users
+    }
+  } else if (existingUsers[existingUserIdx][4] !== 'Disabled') {
+    const rowNumber = existingUserIdx + 2;
+    try {
+      await apiFetch(
+        `https://sheets.googleapis.com/v4/spreadsheets/${spreadsheetId}/values/${SHEET_NAMES.USERS}!I${rowNumber}?valueInputOption=RAW`,
+        {
+          method: 'PUT',
+          body: JSON.stringify({ values: [[nowUserTs]] }),
+        }
+      );
+    } catch {
+      // Non-blocking last_login update
+    }
   }
 
   // Ensure initial Document_Counters exist if empty
